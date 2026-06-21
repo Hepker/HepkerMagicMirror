@@ -10,3 +10,6 @@
 [submodule "modules/MMM-pages"]
 	path = modules/MMM-pages
 	url = https://github.com/edward-shen/MMM-pages
+[submodule "modules/MMM-GoogleSheets"]
+	path = modules/MMM-GoogleSheets
+	url = https://github.com/ryan-d-williams/MMM-GoogleSheets

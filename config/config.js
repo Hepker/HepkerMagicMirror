@@ -9,6 +9,8 @@
  * see https://docs.magicmirror.builders/configuration/introduction.html#enviromnent-variables
  */
 
+const { autoUpdater } = require("electron");
+
 /* Pulled the constant for rotation, updates, and scans, of the MM pages and calendar */
 const refresh = 1000*60*3;
 
@@ -48,7 +50,7 @@ modules: [
         homePage: 0,
 		rotationHomePage: refresh,
 		modules: [
-          ["MMM-OneCallWeather"],
+          ["MMM-OneCallWeather", "MMM-GoogleSheets"],
           ['page1'],
         ],
 		fixed: ["MMM-page-indicator", "MMM-CalendarExt2", "alert", "clock"]
@@ -88,6 +90,7 @@ modules: [
 		],	
 		},
 		{
+		/* Google Family Calendar */	
         name: "Family Calendar",
 		url: "${FAMILY_CAL_URL}",
 		scanInterval: refresh,
@@ -97,8 +100,14 @@ modules: [
                   }
 			return true
 	  		},
-      },
-	  
+      	},
+	    {
+		name: "Holiday Calendar",
+		url: "${HOLIDAY_CAL_URL}",
+		scanInterval: refresh,
+		icon: "logos:partytown-icon",
+		className: "holiday", 	
+		},
     	],
     views: [
       {
@@ -137,9 +146,8 @@ modules: [
 		fromNow: "-1",
 		slotCount: "5",
 		slotMaxHeight: "250px",
-		slotSubTitleFormat: "ddd",
+		slotSubTitleFormat: "MMM D",
 		slotAltTitleFormat: "MMMM-D",
-		dateFormat: "MM/D",
 		timeFormat: "h:mm a",
 		dateTimeFormat: {
 			sameDay: "[Today] h:mm a",
@@ -187,10 +195,25 @@ modules: [
 		arrangement: "horizontal",
 		forecastLayout: "rows",
 		roundTemp: true,
+		updateInterval: refresh,
       }	
 	},
 	{
-	module: "alert",
+	module: "MMM-GoogleSheets",
+	position: "bottom_left",
+	updateInterval: 60,
+	header: "Gallimore Lunch Menu",
+	config: {
+		url: "${LUNCH_SCRIPT_URL}",
+		sheet: "Lunch Menu",
+		range: "auto",
+		cellStyle: "mimic",
+		customStyles: ["padding: 5px"],
+		stylesFromSheet: ["text-align", "vertical-align", "width", "height"],
+	  }
+	},
+	{
+		module: "alert",
 	},
 	{
 		module: "updatenotification",

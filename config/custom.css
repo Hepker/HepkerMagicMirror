@@ -1,14 +1,13 @@
 
 /*MMM-CalendarExt2 Custom CSS
 This section contains the custom configuration for the MMM-CalendarExt2 module. This module has been modified from the original and is cloned from my personal repo here: https://github.com/Hepker/MMM-CalendarExt2.git
-
 */
 
 /*Color-coded Event Customizations */
 .CX2 .event[data-description~="Mom"],
 .CX2 .event.fullday[data-description~="Mom"]
     {
-        background-color: rgb(255, 16, 240);
+        background-color: rgb(245, 118, 236);
         color: rgb(0, 0, 0);
     }
 
@@ -22,7 +21,7 @@ This section contains the custom configuration for the MMM-CalendarExt2 module. 
 .CX2 .event[data-description~="Parents"],
 .CX2 .event.fullday[data-description~="Parents"] 
     {
-        background-color: rgb(127, 0, 255);
+        background-color: rgb(171, 95, 247);
         color: rgb(0,0,0);
     }
 
@@ -36,7 +35,7 @@ This section contains the custom configuration for the MMM-CalendarExt2 module. 
 .CX2 .event[data-description~="Peter"],
 .CX2 .event.fullday[data-description~="Peter"] 
     {
-        background-color: rgb(135, 206, 235);
+        background-color: rgb(0, 150, 255);
         color: rgb(0, 0, 0);
     }    
 
@@ -67,9 +66,21 @@ This section contains the custom configuration for the MMM-CalendarExt2 module. 
     }
 
 .CX2 .event.fullday[data-title~="Birthday"]
+    /* All events with Birthday in the title */
     {
         background-color: rgb(0,0,139);
         color: rgb(255,255,255);
+    }
+
+.CX2 .event.holiday
+    /* This customizes the Google Holiday calendar events */    
+    {
+        background-color: rgb(255,255,255);
+        color: rgb(0,0,0);
+        opacity: 0.9;
+        background-image:  radial-gradient(#6d73e9 0.75px, transparent 0.75px), radial-gradient(#6d73e9 0.75px, #ffffff 0.75px);
+        background-size: 30px 30px;
+        background-position: 0 0,15px 15px;
     }
 
 /* Makes all events with a rounded corner box like full day events */
@@ -91,6 +102,11 @@ This section contains the custom configuration for the MMM-CalendarExt2 module. 
     }
 
 /* Custom daily view with event locations */
+.CX2 .eventSub
+    {
+        display: block;
+    }
+    
 .CX2 .timeline .eventSub
 /* Keeps eventSub hidden for week view */    
     {
@@ -103,15 +119,14 @@ This section contains the custom configuration for the MMM-CalendarExt2 module. 
         display: none;
     }    
 
-.CX2 .eventSub
-    {
-        display: block;
-    }
+
 .CX2 .eventSub .eventLocation
     {
         display: block;
         text-align: left;
-
+        max-height: 32px;
+        text-overflow: ellipsis;
+        overflow: hidden;
     }
 
 /* Centers header text for week view and makes the font a little bigger */
@@ -121,11 +136,77 @@ This section contains the custom configuration for the MMM-CalendarExt2 module. 
         text-align: center;
     }
 
-/* Customizations for MM-OneCallWeather: https://github.com/KristjanESPERANTO/MMM-OneCallWeather */
+/* Customizations for MMM-OneCallWeather: https://github.com/KristjanESPERANTO/MMM-OneCallWeather */
 
 /* Center align the header and makes the font a little bigger */
 .MMM-OneCallWeather .module-header
     {
         font-size: var(--font-size-small);
         text-align: center;
+    }
+
+/* Customizations for MMM-GoogleSheets: https://github.com/ryan-d-williams/MMM-GoogleSheets */
+
+/* Center align the header and makes the font a little bigger. It also removes the bottom margin to save vertical space */
+.MMM-GoogleSheets .module-header
+    {
+        font-size: var(--font-size-small);
+        text-align: center;
+        margin-bottom: 0px;
+    }
+
+/* Make checkboxes bigger */
+.MMM-GoogleSheets input[type="checkbox"].simple-checkbox
+    {
+        width: 27px;
+        height: 27px;
+    }
+
+/* Change checkbox color when checked */
+.MMM-GoogleSheets input[data-col="4"].simple-checkbox:checked
+/* Charlotte's column of checkboxes turn green when she checks them */
+    {
+        accent-color: rgb(50, 205, 50);
+    }
+
+.MMM-GoogleSheets input[data-col="3"].simple-checkbox:checked
+/* Peter's column of checkboxes turn blue when he checks them */
+    {
+        accent-color: rgb(31, 81, 255);
+    }
+
+.MMM-GoogleSheets td.small.sheets-table-cell[rowspan="5"]
+/* Change the week cell to vertical text direction */
+    {
+        writing-mode: vertical-rl;
+        transform: rotate(180deg);
+    }
+
+/* Customizations for MMM-page-indicator: https://github.com/edward-shen/MMM-page-indicator */
+
+.MMM-page-indicator .indicator::before
+    {
+        font-size: 1.0rem;
+        font-weight: 600;
+        font-variant-emoji: text;
+        line-height: 1.3;
+        letter-spacing: 0.2rem;
+        white-space: pre;
+        padding: 5px 15px;
+    }
+
+.MMM-page-indicator .page-0::before
+    {
+        content: "🏠 \A Home";
+    }
+
+.MMM-page-indicator .page-1::before
+    {
+        content: "📅 \A Calendar";
+    }
+
+.MMM-page-indicator .active-page
+    {
+        color: rgb(255, 192, 0);
+        font-variant-emoji: text;
     }
