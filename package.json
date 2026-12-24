@@ -92,6 +92,7 @@
 		"@fortawesome/fontawesome-free": "^7.2.0",
 		"ajv": "^8.18.0",
 		"animate.css": "^4.1.1",
+		"ci": "^2.3.0",
 		"croner": "^10.0.1",
 		"eslint": "^10.2.0",
 		"express": "^5.2.1",
@@ -105,7 +106,6 @@
 		"moment-timezone": "^0.6.1",
 		"node-ical": "^0.26.0",
 		"nunjucks": "^3.2.4",
-		"pm2": "^6.0.14",
 		"socket.io": "^4.8.3",
 		"suncalc": "^1.9.0",
 		"systeminformation": "^5.31.5",
@@ -138,7 +138,7 @@
 		"vitest": "^4.1.2"
 	},
 	"optionalDependencies": {
-		"electron": "^41.1.1"
+		"electron": "^41.10.7"
 	},
 	"engines": {
 		"node": ">=22.21.1 <23 || >=24"

@@ -26,7 +26,9 @@ This section contains the custom configuration for the MMM-CalendarExt2 module. 
     }
 
 .CX2 .event[data-description~="Twins"],
-.CX2 .event.fullday[data-description~="Twins"]
+.CX2 .event.fullday[data-description~="Twins"],
+.CX2 .event.PCCS,
+.CX2 .event.fullday.PCCS
     {
         background-color: rgb(255, 49, 49);
         color: rgb(0, 0, 0);
@@ -83,14 +85,14 @@ This section contains the custom configuration for the MMM-CalendarExt2 module. 
         background-position: 0 0,15px 15px;
     }
 
-/* Makes all events with a rounded corner box like full day events */
 .CX2 .event
+    /* Makes all events with a rounded corner box like full day events */
     {
         border-radius: 5px;
     }
 
-/* Fix for text glyphs being cutoff on week view */
 .CX2 .weekSlot .eventMain 
+    /* Fix for text glyphs being cutoff on week view */
     {
         height: calc(var(--font-size) + 1px);
     }
@@ -101,24 +103,23 @@ This section contains the custom configuration for the MMM-CalendarExt2 module. 
         width: 100%;
     }
 
-/* Custom daily view with event locations */
 .CX2 .eventSub
+    /* Custom daily view with event locations */
     {
         display: block;
     }
     
 .CX2 .timeline .eventSub
-/* Keeps eventSub hidden for week view */    
+    /* Keeps eventSub hidden for week view */    
     {
         display: none;
     }
 
 .CX2 .eventSub *
-/* Keeps rest of eventSub hidden when eventLocation is shown */    
+    /* Keeps rest of eventSub hidden when eventLocation is shown */    
     {
         display: none;
     }    
-
 
 .CX2 .eventSub .eventLocation
     {
@@ -129,17 +130,37 @@ This section contains the custom configuration for the MMM-CalendarExt2 module. 
         overflow: hidden;
     }
 
-/* Centers header text for week view and makes the font a little bigger */
 .CX2 .module-header
+    /* Centers header text for week view and makes the font a little bigger */
     {
         font-size: var(--font-size-small);
         text-align: center;
     }
 
+/* Customizations for Magic Mirror's weather module */
+
+.weather .module-header
+    /* Center align the header and makes the font a little bigger */
+    {
+        font-size: var(--font-size-small);
+        text-align: center;
+    }
+
+.weather .weather-forecast
+    /* Orders the columns appropriately */
+    {
+        --weather-forecast-day-order: 1;
+        --weather-forecast-icon-order: 2;
+        --weather-forecast-min-temp-order: 3;
+        --weather-forecast-max-temp-order: 4;
+        --weather-forecast-precipitation-amount-order: 5;
+        --weather-forecast-precipitation-prob-order: 6;
+    }
+
 /* Customizations for MMM-OneCallWeather: https://github.com/KristjanESPERANTO/MMM-OneCallWeather */
 
-/* Center align the header and makes the font a little bigger */
 .MMM-OneCallWeather .module-header
+    /* Center align the header and makes the font a little bigger */
     {
         font-size: var(--font-size-small);
         text-align: center;
@@ -147,36 +168,35 @@ This section contains the custom configuration for the MMM-CalendarExt2 module. 
 
 /* Customizations for MMM-GoogleSheets: https://github.com/ryan-d-williams/MMM-GoogleSheets */
 
-/* Center align the header and makes the font a little bigger. It also removes the bottom margin to save vertical space */
 .MMM-GoogleSheets .module-header
+    /* Center align the header and makes the font a little bigger. It also removes the bottom margin to save vertical space */
     {
         font-size: var(--font-size-small);
         text-align: center;
         margin-bottom: 0px;
     }
 
-/* Make checkboxes bigger */
 .MMM-GoogleSheets input[type="checkbox"].simple-checkbox
+    /* Make checkboxes bigger */
     {
         width: 27px;
         height: 27px;
     }
 
-/* Change checkbox color when checked */
 .MMM-GoogleSheets input[data-col="4"].simple-checkbox:checked
-/* Charlotte's column of checkboxes turn green when she checks them */
+    /* Charlotte's column of checkboxes turn green when she checks them */
     {
         accent-color: rgb(50, 205, 50);
     }
 
 .MMM-GoogleSheets input[data-col="3"].simple-checkbox:checked
-/* Peter's column of checkboxes turn blue when he checks them */
+    /* Peter's column of checkboxes turn blue when he checks them */
     {
         accent-color: rgb(31, 81, 255);
     }
 
 .MMM-GoogleSheets td.small.sheets-table-cell[rowspan="5"]
-/* Change the week cell to vertical text direction */
+    /* Change the week cell to vertical text direction */
     {
         writing-mode: vertical-rl;
         transform: rotate(180deg);

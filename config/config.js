@@ -12,7 +12,7 @@
 const { autoUpdater } = require("electron");
 
 /* Pulled the constant for rotation, updates, and scans, of the MM pages and calendar */
-const refresh = 1000*60*3;
+const refresh = 1000*60*15;
 
 let config = {
 	address: "localhost",	// Address to listen on, can be:
@@ -48,9 +48,9 @@ modules: [
       module: 'MMM-pages',
       config: {
         homePage: 0,
-		rotationHomePage: refresh,
+		rotationHomePage: 60*1000*3,
 		modules: [
-          ["MMM-OneCallWeather", "MMM-GoogleSheets"],
+          ["MMM-GoogleSheets", "MMM-AnimatedCountdowns", "weather"],
           ['page1'],
         ],
 		fixed: ["MMM-page-indicator", "MMM-CalendarExt2", "alert", "clock"]
@@ -72,12 +72,12 @@ modules: [
 			updateInterval: refresh,
 			deduplicateEventsOn: 
 			[
-				"startDate", "endDate"
+				"startDate", "endDate", "location"
 			],
 			calendars : [
 		{
-		/* Charlotte's GameChanger calendar for her 2026 Patriots 10U team */	
-		name: "Patriots 10U",
+		// Charlotte's GameChanger calendar for her 2026 Patriots 11U team	
+		name: "Patriots 11U",
 		url: "${PATRIOTS_CAL_URL}",
 		className: "patriots",
 		scanInterval: refresh,
@@ -85,21 +85,36 @@ modules: [
 		replaceTitle:
 		[
 			[
-				"Precision Patriots 10U - Adams", "Patriots"
+				"Precision Patriots 11U-Adams", "Patriots"
 			],
 		],	
+		},
+		{
+		// Twins PCCS School Calendar for noting no school or half days of school
+		name: "PCCS School Calendar 2026-2027",
+		url: "${PCCS_CAL_URL}",
+		className: "PCCS",
+		scanInterval: refresh,
+		icon: "streamline-stickies-color:backpack",
+		filter: (event) => {
+			if (event.title.includes("Board") || event.title.includes("P-CCS")) {
+				return false
+			}
+			return true
+		}	
 		},
 		{
 		/* Google Family Calendar */	
         name: "Family Calendar",
 		url: "${FAMILY_CAL_URL}",
 		scanInterval: refresh,
-		filter: (event) => {
+		// DEPRACATED SUMMER 2026 - Used in 2026 to eliminate swath of double events for team's practice schedule
+		/*filter: (event) => {
             if (event.title.includes("Practice")) {
                 return false
                   }
 			return true
-	  		},
+		},*/
       	},
 	    {
 		name: "Holiday Calendar",
@@ -180,6 +195,45 @@ modules: [
 		},
 	},
 	{
+	module: "weather",
+	position: "top_right",
+	header: "Weather at Home",
+	config: {
+		weatherProvider: "openweathermap",
+		type: "current",
+		roundTemp: true,
+		degreeLabel:true,
+		updateInterval: 60*1000*3,
+		showPrecipitationAmount: true,
+		showPrecipitationProbability: true,
+		appendLocationNameToHeader: false,
+		lat: "${HOME_LAT}", //Latitude from https://www.latlong.net/
+		lon: "${HOME_LONG}", //Longitude from https://www.latlong.net/
+		apiKey: "${WEATHER_API}", //openweathermap.org API key
+	}	
+	},
+	{
+	module: "weather",
+	position: "top_right",
+	config: {
+		weatherProvider: "openweathermap",
+		type: "forecast",
+		colored: true,
+		roundTemp: true,
+		degreeLabel:true,
+		fade: false,
+		initialLoadDelay: 1000*4, //initial load delays 4 seconds after current weather is called
+		updateInterval: 60*1000*30, //updates forecast every thirty minutes to save API calls
+		showPrecipitationAmount: true,
+		showPrecipitationProbability: true,
+		appendLocationNameToHeader: false,
+		lat: "${HOME_LAT}", //Latitude from https://www.latlong.net/
+		lon: "${HOME_LONG}", //Longitude from https://www.latlong.net/
+		apiKey: "${WEATHER_API}", //openweathermap.org API key
+	}	
+	},
+	//Deprecated, to be removed from this file and Magic Mirror modules
+	/*{
 	module: "MMM-OneCallWeather",
     position: "top_right",
     header: "Weather at Home",
@@ -195,9 +249,9 @@ modules: [
 		arrangement: "horizontal",
 		forecastLayout: "rows",
 		roundTemp: true,
-		updateInterval: refresh,
+		updateInterval: 60*1000*4,
       }	
-	},
+	},*/
 	{
 	module: "MMM-GoogleSheets",
 	position: "bottom_left",
@@ -213,6 +267,28 @@ modules: [
 	  }
 	},
 	{
+	module: "MMM-AnimatedCountdowns",
+	position: "bottom_right",
+	config: {
+		colorMode: true,
+		showPassedEventsForHours: 24,
+		events: [
+			{
+				name: "Till Christmas",
+				date: "2026-12-25",
+				time: "00:00",
+				icon: "🎄",
+				counterStyle: "flip",
+				textColor: "#008000",
+				accentColor: "#FF0000",
+				counterTextColor: "#FFFFFF",
+				celebrateOnDay: true,
+				celebrationEmojis: ["🎁", "🎅", "👨‍👩‍👧‍👦"]
+			}	 
+		]
+	}	
+	},
+	{
 		module: "alert",
 	},
 	{
@@ -223,12 +299,6 @@ modules: [
       module: 'clock',
       position: 'top_left'
     },
-	{
-		module: "calendar",
-		position: "top_left",
-		config: {
-			}
-	},
   ]
 };
 
