@@ -2,8 +2,11 @@ const path = require("node:path");
 const NodeHelper = require("node_helper");
 const Log = require("logger");
 
+const providersDir = path.join(__dirname, "providers");
+
 module.exports = NodeHelper.create({
 	providers: {},
+	lastData: {},
 
 	start () {
 		Log.log(`Starting node helper for: ${this.name}`);
@@ -25,7 +28,7 @@ module.exports = NodeHelper.create({
 	 * @param {object} config The configuration object
 	 */
 	async initWeatherProvider (config) {
-		const identifier = config.weatherProvider.toLowerCase();
+		const identifier = typeof config.weatherProvider === "string" ? config.weatherProvider.toLowerCase() : "";
 		const instanceId = config.instanceId;
 
 		Log.log(`Attempting to initialize provider ${identifier} for instance ${instanceId}`);
@@ -37,12 +40,21 @@ module.exports = NodeHelper.create({
 				instanceId,
 				locationName: this.providers[instanceId].locationName
 			});
+			// Push cached data immediately so reconnecting clients don't wait for next scheduled fetch
+			if (this.lastData[instanceId]) {
+				this.sendSocketNotification("WEATHER_DATA", this.lastData[instanceId]);
+			}
 			return;
 		}
 
 		try {
+			// Reject anything that would resolve outside providersDir (path traversal)
+			const providerPath = path.join(providersDir, `${identifier}.js`);
+			if (path.dirname(providerPath) !== providersDir) {
+				throw new Error(`Unsupported weather provider: ${config.weatherProvider}`);
+			}
+
 			// Dynamically load the provider module
-			const providerPath = path.join(__dirname, "providers", `${identifier}.js`);
 			Log.log(`Loading provider from: ${providerPath}`);
 			const ProviderClass = require(providerPath);
 
@@ -53,11 +65,9 @@ module.exports = NodeHelper.create({
 			provider.setCallbacks(
 				(data) => {
 					// On data received
-					this.sendSocketNotification("WEATHER_DATA", {
-						instanceId,
-						type: config.type,
-						data
-					});
+					const payload = { instanceId, type: config.type, data };
+					this.lastData[instanceId] = payload;
+					this.sendSocketNotification("WEATHER_DATA", payload);
 				},
 				(errorInfo) => {
 					// On error
@@ -78,7 +88,7 @@ module.exports = NodeHelper.create({
 			});
 
 			// Start periodic fetching
-			provider.start();
+			provider.start(config.initialLoadDelay);
 
 			Log.log(`Weather provider ${identifier} initialized for instance ${instanceId}`);
 		} catch (error) {
@@ -101,6 +111,7 @@ module.exports = NodeHelper.create({
 			Log.log(`Stopping weather provider for instance ${instanceId}`);
 			provider.stop();
 			delete this.providers[instanceId];
+			delete this.lastData[instanceId];
 		} else {
 			Log.warn(`No provider found for instance ${instanceId}`);
 		}

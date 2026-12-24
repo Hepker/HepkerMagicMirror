@@ -6,8 +6,17 @@
 const Module = require("node:module");
 const path = require("node:path");
 
+vi.doMock(path.resolve(__dirname, "../..", "js", "socketclient.js"), () => ({
+	io () {},
+	MMSocket () {}
+}));
+
 // Set test mode flag for application code to detect test environment
 process.env.mmTestMode = "true";
+
+// overrides native implementation (Nodejs >= v25) to avoid warnings in tests
+// "ExperimentalWarning: localStorage is not available because --localstorage-file was not provided."
+Object.defineProperty(globalThis, "localStorage", { value: undefined, writable: true });
 
 // Store the original require
 const originalRequire = Module.prototype.require;

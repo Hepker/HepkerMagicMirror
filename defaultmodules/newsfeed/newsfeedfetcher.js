@@ -1,10 +1,15 @@
-const crypto = require("node:crypto");
 const stream = require("node:stream");
-const FeedMe = require("feedme");
+const FeedParser = require("feedparser");
 const iconv = require("iconv-lite");
-const { htmlToText } = require("html-to-text");
 const Log = require("logger");
+const { normalizeFeedItem } = require("./feeditem");
 const HTTPFetcher = require("#http_fetcher");
+
+// The complete set of basic formatting tags users are allowed to opt into via the
+// `allowedBasicHtmlTags` config option. These are inline emphasis / line-break tags that
+// never carry attributes once sanitized, so they cannot be used for injection. Anything
+// requested outside this list is ignored (see the constructor below).
+const SAFE_HTML_TAGS = ["b", "strong", "i", "em", "u", "br", "code", "s", "sub", "sup"];
 
 /**
  * NewsfeedFetcher - Fetches and parses RSS/Atom feed data
@@ -20,18 +25,29 @@ class NewsfeedFetcher {
 	 * @param {string} encoding - Encoding of the feed (e.g., 'UTF-8')
 	 * @param {boolean} logFeedWarnings - If true log warnings when there is an error parsing a news article
 	 * @param {boolean} useCorsProxy - If true cors proxy is used for article url's
+	 * @param {string[]} allowedBasicHtmlTags - Basic formatting tags to keep in title and description. Only tags from the safe list are honored; anything else is ignored.
 	 */
-	constructor (url, reloadInterval, encoding, logFeedWarnings, useCorsProxy) {
+	constructor (url, reloadInterval, encoding, logFeedWarnings, useCorsProxy, allowedBasicHtmlTags = []) {
 		this.url = url;
 		this.encoding = encoding;
 		this.logFeedWarnings = logFeedWarnings;
 		this.useCorsProxy = useCorsProxy;
+
+		// Keep only tags from the hardcoded safe list; warn about (and ignore) anything else.
+		const requestedTags = (Array.isArray(allowedBasicHtmlTags) ? allowedBasicHtmlTags : []).map((tag) => String(tag).trim().toLowerCase());
+		this.allowedBasicHtmlTags = requestedTags.filter((tag) => SAFE_HTML_TAGS.includes(tag));
+		const ignoredTags = requestedTags.filter((tag) => !SAFE_HTML_TAGS.includes(tag));
+		if (ignoredTags.length > 0) {
+			Log.warn(`Ignoring unsupported allowedBasicHtmlTags [${ignoredTags.join(", ")}] for url ${url}. Allowed tags are: ${SAFE_HTML_TAGS.join(", ")}`);
+		}
+
 		this.items = [];
 		this.fetchFailedCallback = () => {};
 		this.itemsReceivedCallback = () => {};
 
 		// Use HTTPFetcher for HTTP handling (Composition)
-		this.httpFetcher = new HTTPFetcher(url, {
+		this.httpFetcher = new HTTPFetcher({
+			url,
 			reloadInterval: Math.max(reloadInterval, 1000),
 			headers: {
 				"Cache-Control": "max-age=0, no-cache, no-store, must-revalidate",
@@ -68,49 +84,35 @@ class NewsfeedFetcher {
 	 * @param {Response} response - The fetch Response object
 	 */
 	async #handleResponse (response) {
+		// 304 Not Modified has no body: keep previously fetched items and re-broadcast them.
+		if (response.status === 304) {
+			this.broadcastItems();
+			return;
+		}
+
 		this.items = [];
-		const parser = new FeedMe();
+		const parser = new FeedParser();
 
-		parser.on("item", (item) => {
-			const title = item.title;
-			let description = item.description || item.summary || item.content || "";
-			const pubdate = item.pubdate || item.published || item.updated || item["dc:date"] || item["a10:updated"];
-			const url = item.url || item.link || "";
-
-			if (title && pubdate) {
-				// Convert HTML entities, codes and tag
-				description = htmlToText(description, {
-					wordwrap: false,
-					selectors: [
-						{ selector: "a", options: { ignoreHref: true, noAnchorUrl: true } },
-						{ selector: "br", format: "inlineSurround", options: { prefix: " " } },
-						{ selector: "img", format: "skip" }
-					]
-				});
-
-				this.items.push({
-					title,
-					description,
-					pubdate,
-					url,
-					useCorsProxy: this.useCorsProxy,
-					hash: crypto.createHash("sha256").update(`${pubdate} :: ${title} :: ${url}`).digest("hex")
-				});
-			} else if (this.logFeedWarnings) {
-				Log.warn("Can't parse feed item:", item);
-				Log.warn(`Title: ${title}`);
-				Log.warn(`Description: ${description}`);
-				Log.warn(`Pubdate: ${pubdate}`);
+		parser.on("data", (item) => {
+			const normalizedItem = normalizeFeedItem(item, {
+				allowedBasicHtmlTags: this.allowedBasicHtmlTags,
+				useCorsProxy: this.useCorsProxy,
+				logFeedWarnings: this.logFeedWarnings
+			});
+			if (normalizedItem) {
+				this.items.push(normalizedItem);
 			}
 		});
 
-		parser.on("end", () => this.broadcastItems());
-
-		parser.on("ttl", (minutes) => {
-			const ttlms = Math.min(minutes * 60 * 1000, 86400000);
-			if (ttlms > this.httpFetcher.reloadInterval) {
-				this.httpFetcher.reloadInterval = ttlms;
-				Log.info(`reloadInterval set to ttl=${ttlms} for url ${this.url}`);
+		parser.on("meta", () => {
+			const ttlNode = parser.meta["rss:ttl"];
+			const minutes = ttlNode && parseInt(ttlNode["#"], 10);
+			if (minutes) {
+				const ttlms = Math.min(minutes * 60 * 1000, 86400000);
+				if (ttlms > this.httpFetcher.reloadInterval) {
+					this.httpFetcher.reloadInterval = ttlms;
+					Log.info(`reloadInterval set to ttl=${ttlms} for url ${this.url}`);
+				}
 			}
 		});
 
@@ -119,6 +121,7 @@ class NewsfeedFetcher {
 				? response.body
 				: stream.Readable.fromWeb(response.body);
 			await stream.promises.pipeline(nodeStream, iconv.decodeStream(this.encoding), parser);
+			this.broadcastItems();
 		} catch (error) {
 			Log.error(`${this.url} - Stream processing failed: ${error.message}`);
 			this.fetchFailedCallback(this, this.#createParseError(`Stream processing failed: ${error.message}`, error));

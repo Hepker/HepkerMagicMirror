@@ -1,5 +1,5 @@
 const Log = require("logger");
-const HTTPFetcher = require("#http_fetcher");
+const WeatherProvider = require("../weatherprovider");
 
 // https://www.bigdatacloud.com/docs/api/free-reverse-geocode-to-city-api
 const GEOCODE_BASE = "https://api.bigdatacloud.net/data/reverse-geocode-client";
@@ -9,7 +9,7 @@ const OPEN_METEO_BASE = "https://api.open-meteo.com/v1";
  * Server-side weather provider for Open-Meteo
  * see https://open-meteo.com/
  */
-class OpenMeteoProvider {
+class OpenMeteoProvider extends WeatherProvider {
 	// https://open-meteo.com/en/docs
 	hourlyParams = [
 		"temperature_2m",
@@ -90,6 +90,7 @@ class OpenMeteoProvider {
 	];
 
 	constructor (config) {
+		super();
 		this.config = {
 			apiBase: OPEN_METEO_BASE,
 			lat: 0,
@@ -100,44 +101,11 @@ class OpenMeteoProvider {
 			updateInterval: 10 * 60 * 1000,
 			...config
 		};
-
-		this.locationName = null;
-		this.fetcher = null;
-		this.onDataCallback = null;
-		this.onErrorCallback = null;
 	}
 
 	async initialize () {
 		await this.#fetchLocation();
 		this.#initializeFetcher();
-	}
-
-	/**
-	 * Set callbacks for data/error events
-	 * @param {(data: object) => void} onData - Called with weather data
-	 * @param {(error: object) => void} onError - Called with error info
-	 */
-	setCallbacks (onData, onError) {
-		this.onDataCallback = onData;
-		this.onErrorCallback = onError;
-	}
-
-	/**
-	 * Start periodic fetching
-	 */
-	start () {
-		if (this.fetcher) {
-			this.fetcher.startPeriodicFetch();
-		}
-	}
-
-	/**
-	 * Stop periodic fetching
-	 */
-	stop () {
-		if (this.fetcher) {
-			this.fetcher.clearTimer();
-		}
 	}
 
 	async #fetchLocation () {
@@ -165,32 +133,12 @@ class OpenMeteoProvider {
 	#initializeFetcher () {
 		const url = this.#getUrl();
 
-		this.fetcher = new HTTPFetcher(url, {
+		this._createJSONFetcher({
+			url,
 			reloadInterval: this.config.updateInterval,
 			headers: { "Cache-Control": "no-cache" },
 			logContext: "weatherprovider.openmeteo"
-		});
-
-		this.fetcher.on("response", async (response) => {
-			try {
-				const data = await response.json();
-				this.#handleResponse(data);
-			} catch (error) {
-				Log.error("[openmeteo] Failed to parse JSON:", error);
-				if (this.onErrorCallback) {
-					this.onErrorCallback({
-						message: "Failed to parse API response",
-						translationKey: "MODULE_ERROR_UNSPECIFIED"
-					});
-				}
-			}
-		});
-
-		this.fetcher.on("error", (errorInfo) => {
-			if (this.onErrorCallback) {
-				this.onErrorCallback(errorInfo);
-			}
-		});
+		}, (data) => this.#handleResponse(data));
 	}
 
 	#handleResponse (data) {
@@ -418,46 +366,18 @@ class OpenMeteoProvider {
 
 		// Add hourly data if available
 		if (parsedData.hourly) {
-			let h;
-			const currentTime = parsedData.current_weather.time;
-
-			// Handle both data shapes: object with arrays or array of objects (after transpose)
-			if (Array.isArray(parsedData.hourly)) {
-				// Array of objects (after transpose)
-				const hourlyIndex = parsedData.hourly.findIndex((hour) => hour.time.getTime() === currentTime.getTime());
-				h = hourlyIndex !== -1 ? hourlyIndex : 0;
-
-				if (hourlyIndex === -1) {
-					Log.debug("[openmeteo] Could not find current time in hourly data, using index 0");
-				}
-
-				const hourData = parsedData.hourly[h];
-				if (hourData) {
-					current.humidity = hourData.relativehumidity_2m;
-					current.feelsLikeTemp = hourData.apparent_temperature;
-					current.rain = hourData.rain;
-					current.snow = hourData.snowfall ? hourData.snowfall * 10 : undefined;
-					current.precipitationAmount = hourData.precipitation;
-					current.precipitationProbability = hourData.precipitation_probability;
-					current.uvIndex = hourData.uv_index;
-				}
-			} else if (parsedData.hourly.time) {
-				// Object with arrays (before transpose - shouldn't happen in normal flow)
-				const hourlyIndex = parsedData.hourly.time.findIndex((time) => time === currentTime);
-				h = hourlyIndex !== -1 ? hourlyIndex : 0;
-
-				if (hourlyIndex === -1) {
-					Log.debug("[openmeteo] Could not find current time in hourly data, using index 0");
-				}
-
-				current.humidity = parsedData.hourly.relativehumidity_2m?.[h];
-				current.feelsLikeTemp = parsedData.hourly.apparent_temperature?.[h];
-				current.rain = parsedData.hourly.rain?.[h];
-				current.snow = parsedData.hourly.snowfall?.[h] ? parsedData.hourly.snowfall[h] * 10 : undefined;
-				current.precipitationAmount = parsedData.hourly.precipitation?.[h];
-				current.precipitationProbability = parsedData.hourly.precipitation_probability?.[h];
-				current.uvIndex = parsedData.hourly.uv_index?.[h];
-			}
+			// Open-Meteo updates current_weather every 15 min, but hourly entries only
+			// exist at full hours — find the last entry at or before the current time.
+			const currentMs = parsedData.current_weather.time.getTime();
+			const hourlyIndex = parsedData.hourly.findLastIndex((hour) => hour.time.getTime() <= currentMs);
+			const hourData = parsedData.hourly[Math.max(0, hourlyIndex)];
+			current.humidity = hourData.relativehumidity_2m;
+			current.feelsLikeTemp = hourData.apparent_temperature;
+			current.rain = hourData.rain;
+			current.snow = hourData.snowfall != null ? hourData.snowfall * 10 : null;
+			current.precipitationAmount = hourData.precipitation;
+			current.precipitationProbability = hourData.precipitation_probability;
+			current.uvIndex = hourData.uv_index;
 		}
 
 		// Add daily data if available (after transpose, daily is array of objects)

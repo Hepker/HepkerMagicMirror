@@ -1,10 +1,34 @@
-/* global Class, cloneObject, Loader, MMSocket, nunjucks */
+import "../node_modules/nunjucks/browser/nunjucks.min.js";
+import { loadFileForModule } from "./loader.js";
+import { MMSocket } from "./socketclient.js";
+import { Translator } from "./translator.js";
 
 /*
  * Module Blueprint.
  * @typedef {Object} Module
  */
-const Module = Class.extend({
+export class Module {
+
+	/**
+	 * Initializes per-instance mutable state.
+	 */
+	constructor () {
+		// Timer reference used for showHide animation callbacks.
+		this.showHideTimer = null;
+
+		/*
+		 * Array to store lockStrings. These strings are used to lock
+		 * visibility when hiding and showing module.
+		 */
+		this.lockStrings = [];
+
+		/*
+		 * Storage of the nunjucks Environment.
+		 * This should not be referenced directly.
+		 * Use the nunjucksEnvironment() method to get it.
+		 */
+		this._nunjucksEnvironment = null;
+	}
 
 	/**
 	 *********************************************************
@@ -12,40 +36,18 @@ const Module = Class.extend({
 	 *********************************************************
 	 */
 
-	// Set the minimum MagicMirror² module version for this module.
-	requiresVersion: "2.0.0",
-
-	// Module config defaults.
-	defaults: {},
-
-	// Timer reference used for showHide animation callbacks.
-	showHideTimer: null,
-
-	/*
-	 * Array to store lockStrings. These strings are used to lock
-	 * visibility when hiding and showing module.
-	 */
-	lockStrings: [],
-
-	/*
-	 * Storage of the nunjucks Environment,
-	 * This should not be referenced directly.
-	 * Use the nunjucksEnvironment() to get it.
-	 */
-	_nunjucksEnvironment: null,
-
 	/**
 	 * Called when the module is instantiated.
 	 */
 	init () {
-	},
+	}
 
 	/**
 	 * Called when the module is started.
 	 */
 	start () {
 		Log.info(`Starting module: ${this.name}`);
-	},
+	}
 
 	/**
 	 * Returns a list of scripts the module requires to be loaded.
@@ -53,7 +55,7 @@ const Module = Class.extend({
 	 */
 	getScripts () {
 		return [];
-	},
+	}
 
 	/**
 	 * Returns a list of stylesheets the module requires to be loaded.
@@ -61,7 +63,7 @@ const Module = Class.extend({
 	 */
 	getStyles () {
 		return [];
-	},
+	}
 
 	/**
 	 * Returns a map of translation files the module requires to be loaded.
@@ -71,7 +73,7 @@ const Module = Class.extend({
 	 */
 	getTranslations () {
 		return false;
-	},
+	}
 
 	/**
 	 * Generates the dom which needs to be displayed. This method is called by the MagicMirror² core.
@@ -88,7 +90,7 @@ const Module = Class.extend({
 			// Check to see if we need to render a template string or a file.
 			if ((/^.*((\.html)|(\.njk))$/).test(template)) {
 				// the template is a filename
-				this.nunjucksEnvironment().render(template, templateData, function (err, res) {
+				this.nunjucksEnvironment().render(template, templateData, (err, res) => {
 					if (err) {
 						Log.error(err);
 					}
@@ -104,7 +106,7 @@ const Module = Class.extend({
 				resolve(div);
 			}
 		});
-	},
+	}
 
 	/**
 	 * Generates the header string which needs to be displayed if a user has a header configured for this module.
@@ -114,7 +116,7 @@ const Module = Class.extend({
 	 */
 	getHeader () {
 		return this.data.header;
-	},
+	}
 
 	/**
 	 * Returns the template for the module which is used by the default getDom implementation.
@@ -125,7 +127,7 @@ const Module = Class.extend({
 	 */
 	getTemplate () {
 		return `<div class="normal">${this.name}</div><div class="small dimmed">${this.identifier}</div>`;
-	},
+	}
 
 	/**
 	 * Returns the data to be used in the template.
@@ -134,7 +136,7 @@ const Module = Class.extend({
 	 */
 	getTemplateData () {
 		return {};
-	},
+	}
 
 	/**
 	 * Called by the MagicMirror² core when a notification arrives.
@@ -148,7 +150,7 @@ const Module = Class.extend({
 		} else {
 			Log.debug(`${this.name} received a system notification: ${notification}`);
 		}
-	},
+	}
 
 	/**
 	 * Returns the nunjucks environment for the current module.
@@ -160,17 +162,19 @@ const Module = Class.extend({
 			return this._nunjucksEnvironment;
 		}
 
-		this._nunjucksEnvironment = new nunjucks.Environment(new nunjucks.WebLoader(this.file(""), { async: true }), {
+		const nunjucksEngine = globalThis.nunjucks;
+
+		this._nunjucksEnvironment = new nunjucksEngine.Environment(new nunjucksEngine.WebLoader(this.file(""), { async: true }), {
 			trimBlocks: true,
 			lstripBlocks: true
 		});
 
 		this._nunjucksEnvironment.addFilter("translate", (str, variables) => {
-			return nunjucks.runtime.markSafe(this.translate(str, variables));
+			return nunjucksEngine.runtime.markSafe(this.translate(str, variables));
 		});
 
 		return this._nunjucksEnvironment;
-	},
+	}
 
 	/**
 	 * Called when a socket notification arrives.
@@ -179,21 +183,21 @@ const Module = Class.extend({
 	 */
 	socketNotificationReceived (notification, payload) {
 		Log.log(`${this.name} received a socket notification: ${notification} - Payload: ${payload}`);
-	},
+	}
 
 	/**
 	 * Called when the module is hidden.
 	 */
 	suspend () {
 		Log.log(`${this.name} is suspended.`);
-	},
+	}
 
 	/**
 	 * Called when the module is shown.
 	 */
 	resume () {
 		Log.log(`${this.name} is resumed.`);
-	},
+	}
 
 	/**
 	 ***********************************************
@@ -214,7 +218,7 @@ const Module = Class.extend({
 		this.hasAnimateOut = false;
 
 		this.setConfig(data.config, data.configDeepMerge);
-	},
+	}
 
 	/**
 	 * Set the module config and combine it with the module defaults.
@@ -223,7 +227,7 @@ const Module = Class.extend({
 	 */
 	setConfig (config, deep) {
 		this.config = deep ? configMerge({}, this.defaults, config) : Object.assign({}, this.defaults, config);
-	},
+	}
 
 	/**
 	 * Returns a socket object. If it doesn't exist, it's created.
@@ -240,7 +244,7 @@ const Module = Class.extend({
 		});
 
 		return this._socket;
-	},
+	}
 
 	/**
 	 * Retrieve the path to a module file.
@@ -249,7 +253,7 @@ const Module = Class.extend({
 	 */
 	file (file) {
 		return `${this.data.path}/${file}`.replace("//", "/");
-	},
+	}
 
 	/**
 	 * Load all required stylesheets by requesting the MM object to load the files.
@@ -257,7 +261,7 @@ const Module = Class.extend({
 	 */
 	loadStyles () {
 		return this.loadDependencies("getStyles");
-	},
+	}
 
 	/**
 	 * Load all required scripts by requesting the MM object to load the files.
@@ -265,7 +269,7 @@ const Module = Class.extend({
 	 */
 	loadScripts () {
 		return this.loadDependencies("getScripts");
-	},
+	}
 
 	/**
 	 * Helper method to load all dependencies.
@@ -278,7 +282,7 @@ const Module = Class.extend({
 		const loadNextDependency = async () => {
 			if (dependencies.length > 0) {
 				const nextDependency = dependencies[0];
-				await Loader.loadFileForModule(nextDependency, this);
+				await loadFileForModule(nextDependency, this);
 				dependencies = dependencies.slice(1);
 				await loadNextDependency();
 			} else {
@@ -287,7 +291,7 @@ const Module = Class.extend({
 		};
 
 		await loadNextDependency();
-	},
+	}
 
 	/**
 	 * Load all translations.
@@ -295,7 +299,7 @@ const Module = Class.extend({
 	 */
 	async loadTranslations () {
 		const translations = this.getTranslations() || {};
-		const language = config.language.toLowerCase();
+		const language = globalThis.config.language.toLowerCase();
 
 		const languages = Object.keys(translations);
 		const fallbackLanguage = languages[0];
@@ -316,7 +320,7 @@ const Module = Class.extend({
 		if (translationFile !== translationsFallbackFile) {
 			return Translator.load(this, translationsFallbackFile, true);
 		}
-	},
+	}
 
 	/**
 	 * Request the translation for a given key with optional variables and default value.
@@ -330,7 +334,7 @@ const Module = Class.extend({
 			return Translator.translate(this, key, defaultValueOrVariables) || defaultValue || "";
 		}
 		return Translator.translate(this, key) || defaultValueOrVariables || "";
-	},
+	}
 
 	/**
 	 * Request an (animated) update of the module.
@@ -338,7 +342,7 @@ const Module = Class.extend({
 	 */
 	updateDom (updateOptions) {
 		MM.updateDom(this, updateOptions);
-	},
+	}
 
 	/**
 	 * Send a notification to all modules.
@@ -347,7 +351,7 @@ const Module = Class.extend({
 	 */
 	sendNotification (notification, payload) {
 		MM.sendNotification(notification, payload, this);
-	},
+	}
 
 	/**
 	 * Send a socket notification to the node helper.
@@ -356,22 +360,22 @@ const Module = Class.extend({
 	 */
 	sendSocketNotification (notification, payload) {
 		this.socket().sendNotification(notification, payload);
-	},
+	}
 
 	/**
 	 * Hide this module.
 	 * @param {number} speed The speed of the hide animation.
-	 * @param {Promise} callback Called when the animation is done.
+	 * @param {() => void} callback Called when the animation is done.
 	 * @param {object} [options] Optional settings for the hide method.
 	 */
 	hide (speed, callback, options = {}) {
-		let usedCallback = callback || function () {};
+		let usedCallback = callback || (() => {});
 		let usedOptions = options;
 
 		if (typeof callback === "object") {
 			Log.error("Parameter mismatch in module.hide: callback is not an optional parameter!");
 			usedOptions = callback;
-			usedCallback = function () {};
+			usedCallback = () => {};
 		}
 
 		MM.hideModule(
@@ -383,22 +387,22 @@ const Module = Class.extend({
 			},
 			usedOptions
 		);
-	},
+	}
 
 	/**
 	 * Show this module.
 	 * @param {number} speed The speed of the show animation.
-	 * @param {Promise} callback Called when the animation is done.
+	 * @param {() => void} callback Called when the animation is done.
 	 * @param {object} [options] Optional settings for the show method.
 	 */
 	show (speed, callback, options) {
-		let usedCallback = callback || function () {};
+		let usedCallback = callback || (() => {});
 		let usedOptions = options;
 
 		if (typeof callback === "object") {
 			Log.error("Parameter mismatch in module.show: callback is not an optional parameter!");
 			usedOptions = callback;
-			usedCallback = function () {};
+			usedCallback = () => {};
 		}
 
 		MM.showModule(
@@ -411,52 +415,37 @@ const Module = Class.extend({
 			usedOptions
 		);
 	}
-});
+}
+
+globalThis.Module = Module;
 
 /**
- * Merging MagicMirror² (or other) default/config script by `@bugsounet`
- * Merge 2 objects or/with array
- *
- * Usage:
- * -------
- * this.config = configMerge({}, this.defaults, this.config)
- * -------
- * arg1: initial object
- * arg2: config model
- * arg3: config to merge
- * -------
- * why using it ?
- * Object.assign() function don't to all job
- * it don't merge all thing in deep
- * -> object in object and array is not merging
- * -------
- *
- * Todo: idea of Mich determinate what do you want to merge or not
- * @param {object} result the initial object
- * @returns {object} the merged config
+ * Deep-merge module defaults with the user config.
+ * Used by Module.setConfig when configDeepMerge is enabled.
+ * Nested plain objects are merged recursively.
+ * All other values (strings, numbers, arrays, …) are overwritten.
+ * Sources are applied left to right; later values win.
+ * @param {object} target The object to merge into (mutated and returned).
+ * @param {...object} sources Objects whose properties are merged into target.
+ * @returns {object} The merged target object.
  */
-function configMerge (result) {
-	const stack = Array.prototype.slice.call(arguments, 1);
-	let item, key;
+const configMerge = (target, ...sources) => {
+	const isPlainObject = (value) => value?.constructor === Object;
 
-	while (stack.length) {
-		item = stack.shift();
-		for (key in item) {
-			if (item.hasOwnProperty(key)) {
-				if (typeof result[key] === "object" && result[key] && Object.prototype.toString.call(result[key]) !== "[object Array]") {
-					if (typeof item[key] === "object" && item[key] !== null) {
-						result[key] = configMerge({}, result[key], item[key]);
-					} else {
-						result[key] = item[key];
-					}
-				} else {
-					result[key] = item[key];
-				}
-			}
+	for (const source of sources) {
+		for (const [key, sourceValue] of Object.entries(source ?? {})) {
+			const targetValue = target[key];
+			const canDeepMerge = isPlainObject(targetValue) && isPlainObject(sourceValue);
+
+			// Recurse into a fresh object so the shared defaults stay untouched; otherwise overwrite.
+			target[key] = canDeepMerge
+				? configMerge({}, targetValue, sourceValue)
+				: sourceValue;
 		}
 	}
-	return result;
-}
+
+	return target;
+};
 
 Module.definitions = {};
 
@@ -468,11 +457,22 @@ Module.create = function (name) {
 
 	const moduleDefinition = Module.definitions[name];
 	const clonedDefinition = cloneObject(moduleDefinition);
+	const className = typeof name === "string" && name.trim() ? name : "AnonymousModule";
 
 	// Note that we clone the definition. Otherwise the objects are shared, which gives problems.
-	const ModuleClass = Module.extend(clonedDefinition);
+	const SubClass = {
+		[className]: class extends Module {
+			constructor () {
+				super();
+				Object.assign(this, clonedDefinition);
+				if (typeof this.init === "function") {
+					this.init();
+				}
+			}
+		}
+	}[className];
 
-	return new ModuleClass();
+	return new SubClass();
 };
 
 Module.register = function (name, moduleDefinition) {
@@ -489,8 +489,6 @@ Module.register = function (name, moduleDefinition) {
 	Module.definitions[name] = moduleDefinition;
 };
 
-window.Module = Module;
-
 /**
  * Compare two semantic version numbers and return the difference.
  * @param {string} a Version number a.
@@ -498,17 +496,57 @@ window.Module = Module;
  * @returns {number} A positive number if a is larger than b, a negative
  * number if a is smaller and 0 if they are the same
  */
-function cmpVersions (a, b) {
+export const cmpVersions = (a, b) => {
 	const regExStrip0 = /(\.0+)+$/;
 	const segmentsA = a.replace(regExStrip0, "").split(".");
 	const segmentsB = b.replace(regExStrip0, "").split(".");
 	const l = Math.min(segmentsA.length, segmentsB.length);
 
 	for (let i = 0; i < l; i++) {
-		let diff = parseInt(segmentsA[i], 10) - parseInt(segmentsB[i], 10);
+		const diff = parseInt(segmentsA[i], 10) - parseInt(segmentsB[i], 10);
 		if (diff) {
 			return diff;
 		}
 	}
 	return segmentsA.length - segmentsB.length;
-}
+};
+
+/**
+ * Define the clone method for later use. Helper Method.
+ * @param {object} obj Object to be cloned
+ * @returns {object} the cloned object
+ */
+export const cloneObject = (obj) => {
+	if (obj === null || typeof obj !== "object") {
+		return obj;
+	}
+
+	if (Array.isArray(obj)) {
+		return obj.map((item) => cloneObject(item));
+	}
+
+	const tag = Object.prototype.toString.call(obj);
+
+	if (tag === "[object RegExp]") {
+		return new RegExp(obj);
+	}
+
+	if (tag === "[object Date]") {
+		return new Date(obj.getTime());
+	}
+
+	const proto = Object.getPrototypeOf(obj);
+	const isPlainObject = proto === null || Object.getPrototypeOf(proto) === null;
+
+	// Avoid calling class constructors without "new". Preserve unknown objects by reference.
+	if (!isPlainObject) {
+		return obj;
+	}
+
+	const temp = {};
+	for (const key of Object.keys(obj)) {
+		temp[key] = cloneObject(obj[key]);
+	}
+
+	return temp;
+};

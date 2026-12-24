@@ -8,31 +8,43 @@ const discoveredPositionsJSFilename = "js/positions.js";
 
 const { styleText } = require("node:util");
 const Log = require("logger");
-const Ajv = require("ajv");
 const globals = require("globals");
 const { Linter } = require("eslint");
 const { getConfigFilePath } = require("#server_functions");
 
 const linter = new Linter({ configType: "flat" });
-const ajv = new Ajv();
 
+class ConfigError extends Error {
+	constructor (message) {
+		super(message);
+		this.name = "ConfigError";
+	}
+}
+
+/**
+ * Executes CommonJS source code from a string and returns its exports.
+ * @param {string} src - JavaScript source code.
+ * @returns {object} The exported module value.
+ */
 const requireFromString = (src) => {
 	const m = new module.constructor();
 	m._compile(src, "");
 	return m.exports;
 };
 
-// return all available module positions
-const getAvailableModulePositions = () => {
-	return modulePositions;
-};
-
-// return if position is on modulePositions Array (true/false)
+/**
+ * Checks whether the provided module position exists.
+ * @param {string} position - Candidate module position.
+ * @returns {boolean} True when the position is known.
+ */
 const moduleHasValidPosition = (position) => {
-	if (getAvailableModulePositions().indexOf(position) === -1) return false;
-	return true;
+	return getModulePositions().includes(position);
 };
 
+/**
+ * Discovers module positions from index.html and caches them.
+ * @returns {Array<string>} Discovered module positions.
+ */
 const getModulePositions = () => {
 	// if not already discovered
 	if (modulePositions.length === 0) {
@@ -53,7 +65,7 @@ const getModulePositions = () => {
 			}
 		});
 		try {
-			fs.writeFileSync(discoveredPositionsJSFilename, `const modulePositions=${JSON.stringify(modulePositions)}`);
+			fs.writeFileSync(discoveredPositionsJSFilename, `const modulePositions=${JSON.stringify(modulePositions)};\nglobalThis.modulePositions = modulePositions;`);
 		}
 		catch {
 			Log.error("unable to write js/positions.js with the discovered module positions\nmake the MagicMirror/js folder writeable by the user starting MagicMirror");
@@ -105,7 +117,7 @@ const loadConfig = () => {
 	// For this check proposed to TestSuite
 	// https://forum.magicmirror.builders/topic/1456/test-suite-for-magicmirror/8
 	const configFilename = getConfigFilePath();
-	let templateFile = `${configFilename}.template`;
+	const templateFile = `${configFilename}.template`;
 
 	// check if templateFile exists
 	try {
@@ -128,22 +140,18 @@ const loadConfig = () => {
 
 	// Load config.js and catch errors if not accessible
 	try {
-		let configContent = fs.readFileSync(configFilename, "utf-8");
-		const hideConfigSecrets = configContent.match(/^\s*hideConfigSecrets: true.*$/m);
+		const configContent = fs.readFileSync(configFilename, "utf-8");
 		let configContentFull = configContent;
-		let configContentRedacted = hideConfigSecrets ? configContent : undefined;
+		let configContentRedacted = configContent;
 		Object.keys(process.env).forEach((env) => {
 			configContentFull = configContentFull.replaceAll(`\${${env}}`, process.env[env]);
-			if (hideConfigSecrets) {
-				if (env.startsWith("SECRET_")) {
-					configContentRedacted = configContentRedacted.replaceAll(`"\${${env}}"`, `"**${env}**"`);
-					configContentRedacted = configContentRedacted.replaceAll(`\${${env}}`, `**${env}**`);
-				} else {
-					configContentRedacted = configContentRedacted.replaceAll(`\${${env}}`, process.env[env]);
-				}
+			if (env.startsWith("SECRET_")) {
+				configContentRedacted = configContentRedacted.replaceAll(`"\${${env}}"`, `"**${env}**"`);
+				configContentRedacted = configContentRedacted.replaceAll(`\${${env}}`, `**${env}**`);
+			} else {
+				configContentRedacted = configContentRedacted.replaceAll(`\${${env}}`, process.env[env]);
 			}
 		});
-		configContentRedacted = configContentRedacted ? configContentRedacted : configContentFull;
 		const configObj = {
 			configFilename: configFilename,
 			configContentFull: configContentFull,
@@ -158,7 +166,7 @@ const loadConfig = () => {
 		checkDeprecatedOptions(configObj.fullConf);
 
 		try {
-			const cfg = `let config = { basePath: "${configObj.fullConf.basePath}"};`;
+			const cfg = `globalThis.config = { basePath: "${configObj.fullConf.basePath}"};`;
 			fs.writeFileSync(`${global.root_path}/config/basepath.js`, cfg, "utf-8");
 		} catch (error) {
 			Log.error(`Could not write config/basepath.js file: ${error.message}`);
@@ -167,35 +175,25 @@ const loadConfig = () => {
 		return configObj;
 
 	} catch (error) {
+		let errorMessage = `Cannot access config file: ${configFilename}\n${error.message}`;
 		if (error.code === "ENOENT") {
-			Log.error(`Could not find config file: ${configFilename}`);
+			errorMessage = `Could not find config file: ${configFilename}`;
 		} else if (error.code === "EACCES") {
-			Log.error(`No permission to read config file: ${configFilename}`);
-		} else {
-			Log.error(`Cannot access config file: ${configFilename}\n${error.message}`);
+			errorMessage = `No permission to read config file: ${configFilename}`;
 		}
-		process.exit(1);
+		throw new ConfigError(errorMessage);
 	}
-	return {};
 };
 
 /**
- * Checks the config file using eslint.
- * @param {object} configObject the configuration object
+ * Runs the ESLint checks configured for the config file.
+ * @param {string} configFileName - The filename shown in lint messages.
+ * @param {string} configFileContent - The config file content to lint.
+ * @returns {Array<object>} ESLint messages for linting problems.
  */
-const checkConfigFile = (configObject) => {
-	let configObj = configObject;
-	if (!configObj) configObj = loadConfig();
-	const configFileName = configObj.configFilename;
-
-	// Validate syntax of the configuration file.
-	Log.info(`Checking config file ${configFileName} ...`);
-
-	// I'm not sure if all ever is utf-8
-	const configFile = configObj.configContentFull;
-
-	const errors = linter.verify(
-		configFile,
+const lintConfigFile = (configFileName, configFileContent) => {
+	return linter.verify(
+		configFileContent,
 		{
 			languageOptions: {
 				ecmaVersion: "latest",
@@ -211,83 +209,96 @@ const checkConfigFile = (configObject) => {
 		},
 		configFileName
 	);
-
-	if (errors.length === 0) {
-		Log.info(styleText("green", "Your configuration file doesn't contain syntax errors :)"));
-		validateModulePositions(configObj.fullConf);
-	} else {
-		let errorMessage = "Your configuration file contains syntax errors :(";
-
-		for (const error of errors) {
-			errorMessage += `\nLine ${error.line} column ${error.column}: ${error.message}`;
-		}
-		Log.error(errorMessage);
-		process.exit(1);
-	}
 };
 
 /**
+ * Formats ESLint messages for the config syntax error output.
+ * @param {Array<object>} errors - ESLint messages returned by `linter.verify`.
+ * @returns {string} A user-facing error message.
+ */
+const formatConfigSyntaxErrors = (errors) => {
+	let errorMessage = "Your configuration file contains syntax errors :(";
+
+	for (const error of errors) {
+		errorMessage += `\nLine ${error.line} column ${error.column}: ${error.message}`;
+	}
+
+	return errorMessage;
+};
+
+/**
+ * Validates the modules array in the config object.
+ * Checks that:
+ *  - `modules` is an array
+ *  - every entry has a `module` property of type string
+ *  - every entry's `position` (if set) is a known region from index.html
  *
- * @param {string} data - The content of the configuration file to validate.
+ * Unknown positions produce a warning; structural errors throw an error so the
+ * outer validation flow can decide how to report and terminate.
+ * @param {object} data - The full config object to validate.
+ * @throws {ConfigError} When the modules structure is invalid.
  */
 const validateModulePositions = (data) => {
 	Log.info("Checking modules structure configuration ...");
 
 	const positionList = getModulePositions();
 
-	// Make Ajv schema configuration of modules config
-	// Only scan "module" and "position"
-	const schema = {
-		type: "object",
-		properties: {
-			modules: {
-				type: "array",
-				items: {
-					type: "object",
-					properties: {
-						module: {
-							type: "string"
-						},
-						position: {
-							type: "string"
-						}
-					},
-					required: ["module"]
-				}
-			}
+	// `modules` always exists (defaults.js provides a default array), but guard against it being overridden with a non-array value
+	if (data.modules !== undefined && !Array.isArray(data.modules)) {
+		throw new ConfigError("This module configuration contains errors:\nmodules must be an array");
+	}
+
+	// Validate each module entry
+	for (const [index, mod] of (data.modules ?? []).entries()) {
+		// Each module entry must be an object so we can safely inspect its fields
+		if (mod === null || typeof mod !== "object" || Array.isArray(mod)) {
+			throw new ConfigError(`This module configuration contains errors:\n${JSON.stringify(mod, null, 2)}\nmodule entry must be an object`);
 		}
-	};
 
-	// Scan all modules
-	const validate = ajv.compile(schema);
-
-	const valid = validate(data);
-	if (valid) {
-		Log.info(styleText("green", "Your modules structure configuration doesn't contain errors :)"));
-
-		// Check for unknown positions (warning only, not an error)
-		if (data.modules) {
-			for (const [index, module] of data.modules.entries()) {
-				if (module.position && !positionList.includes(module.position)) {
-					Log.warn(`Module ${index} ("${module.module}") uses unknown position: "${module.position}"`);
-					Log.warn(`Known positions are: ${positionList.join(", ")}`);
-				}
-			}
+		// `module` (the module name) is required and must be a string
+		if (typeof mod.module !== "string") {
+			throw new ConfigError(`This module configuration contains errors:\n${JSON.stringify(mod, null, 2)}\nmodule: must be a string`);
 		}
+
+		// `position` is optional, but must be a string when provided
+		if (mod.position !== undefined && typeof mod.position !== "string") {
+			throw new ConfigError(`This module configuration contains errors:\n${JSON.stringify(mod, null, 2)}\nposition: must be a string`);
+		}
+
+		// `position` is optional, but when set it must match a known region
+		if (mod.position && !positionList.includes(mod.position)) {
+			Log.warn(`Module ${index} ("${mod.module}") uses unknown position: "${mod.position}"`);
+			Log.warn(`Known positions are: ${positionList.join(", ")}`);
+		}
+	}
+
+	Log.info(styleText("green", "Your modules structure configuration doesn't contain errors :)"));
+};
+
+/**
+ * Checks the config file by orchestrating syntax and structure validation.
+ *
+ * Syntax errors and invalid module structures are fatal. Unknown module
+ * positions remain warnings only.
+ * @param {object} [configObject] - The loaded config object. When omitted, the config is loaded first.
+ * @throws {ConfigError} When the configuration contains fatal errors.
+ */
+const checkConfigFile = (configObject) => {
+	let configObj = configObject;
+	if (!configObj) configObj = loadConfig();
+	const configFileName = configObj.configFilename;
+
+	// Validate syntax of the configuration file first.
+	Log.info(`Checking config file ${configFileName} ...`);
+
+	const errors = lintConfigFile(configFileName, configObj.configContentFull);
+
+	if (errors.length === 0) {
+		Log.info(styleText("green", "Your configuration file doesn't contain syntax errors :)"));
+		validateModulePositions(configObj.fullConf);
 	} else {
-		const module = validate.errors[0].instancePath.split("/")[2];
-		const position = validate.errors[0].instancePath.split("/")[3];
-		let errorMessage = "This module configuration contains errors:";
-		errorMessage += `\n${JSON.stringify(data.modules[module], null, 2)}`;
-		if (position) {
-			errorMessage += `\n${position}: ${validate.errors[0].message}`;
-			errorMessage += `\n${JSON.stringify(validate.errors[0].params.allowedValues, null, 2).slice(1, -1)}`;
-		} else {
-			errorMessage += validate.errors[0].message;
-		}
-		Log.error(errorMessage);
-		process.exit(1);
+		throw new ConfigError(formatConfigSyntaxErrors(errors));
 	}
 };
 
-module.exports = { loadConfig, getModulePositions, moduleHasValidPosition, getAvailableModulePositions, checkConfigFile };
+module.exports = { loadConfig, getModulePositions, moduleHasValidPosition, checkConfigFile, ConfigError };

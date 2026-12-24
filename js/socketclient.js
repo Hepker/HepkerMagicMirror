@@ -1,7 +1,18 @@
-/* global io */
+import "./logger.js";
+// basepath.js is generated from the active config before the browser is served.
+import "../config/basepath.js";
 
-// eslint-disable-next-line no-unused-vars
-const MMSocket = function (moduleName) {
+// eslint-disable-next-line import-x/no-unresolved -- Socket.IO serves this module at runtime.
+const socketIo = await import(/* @vite-ignore */ "/socket.io/socket.io.esm.min.js");
+const { io } = socketIo;
+
+if (typeof io !== "function") {
+	throw new Error("Socket.IO client did not provide a callable io export.");
+}
+
+export { io };
+
+export const MMSocket = function (moduleName) {
 	if (typeof moduleName !== "string") {
 		throw new Error("Please set the module name for the MMSocket.");
 	}
@@ -9,17 +20,14 @@ const MMSocket = function (moduleName) {
 	this.moduleName = moduleName;
 
 	// Private Methods
-	let base = "/";
-	if (typeof config !== "undefined" && typeof config.basePath !== "undefined") {
-		base = config.basePath;
-	}
+	const base = globalThis.config?.basePath ?? "/";
 	this.socket = io(`/${this.moduleName}`, {
 		path: `${base}socket.io`,
 		pingInterval: 120000, // send pings every 2 mins
 		pingTimeout: 120000 // wait up to 2 mins for a pong
 	});
 
-	let notificationCallback = function () {};
+	let notificationCallback = () => {};
 
 	const onevent = this.socket.onevent;
 	this.socket.onevent = (packet) => {
@@ -45,3 +53,9 @@ const MMSocket = function (moduleName) {
 		this.socket.emit(notification, payload);
 	};
 };
+
+// Legacy global bridge for third-party modules that reference io directly.
+globalThis.io = io;
+
+// Legacy global bridge for third-party modules that reference MMSocket directly.
+if (!globalThis.MMSocket) globalThis.MMSocket = MMSocket;

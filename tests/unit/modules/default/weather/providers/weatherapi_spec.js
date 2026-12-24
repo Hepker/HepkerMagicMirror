@@ -13,7 +13,7 @@ const WEATHER_API_URL = "https://api.weatherapi.com/v1/forecast.json*";
  * Builds a stable WeatherAPI mock payload for current, daily, and hourly parsing tests.
  * @returns {object} WeatherAPI forecast response fixture.
  */
-function buildWeatherApiResponse () {
+const buildWeatherApiResponse = () => {
 	return {
 		location: {
 			name: "Toronto",
@@ -127,7 +127,7 @@ function buildWeatherApiResponse () {
 			]
 		}
 	};
-}
+};
 
 let server;
 
@@ -240,6 +240,7 @@ describe("WeatherAPIProvider", () => {
 			expect(result[0].minTemperature).toBe(-8);
 			expect(result[0].maxTemperature).toBe(-1);
 			expect(result[0].weatherType).toBe("day-sprinkle");
+			expect(result[0].uvIndex).toBe(1);
 			expect(result[0].sunrise).toBeInstanceOf(Date);
 			expect(result[0].sunset).toBeInstanceOf(Date);
 		});
@@ -275,6 +276,7 @@ describe("WeatherAPIProvider", () => {
 			expect(result[0].humidity).toBe(85);
 			expect(result[0].windFromDirection).toBe(210);
 			expect(result[0].weatherType).toBe("night-sprinkle");
+			expect(result[0].uvIndex).toBe(0);
 			expect(result[0].precipitationProbability).toBe(50);
 		});
 	});
