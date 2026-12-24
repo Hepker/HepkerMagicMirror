@@ -10,3 +10,6 @@
 [submodule "modules/MMM-GoogleSheets"]
 	path = modules/MMM-GoogleSheets
 	url = https://github.com/ryan-d-williams/MMM-GoogleSheets
+[submodule "modules/MMM-AnimatedCountdowns"]
+	path = modules/MMM-AnimatedCountdowns
+	url = https://github.com/double-ratchet/MMM-AnimatedCountdowns
